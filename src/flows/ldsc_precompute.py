@@ -75,7 +75,6 @@ def precompute_ldsc_for_study(study_id, entry):
     study exactly as the analysis pipeline would, then publish to MinIO."""
     deps = get_deps()
     storage = deps["storage"]
-    gwas_library = deps.get("gwas_library")
     config = Config.from_env()
     fingerprint = reference_fingerprint(config)
     work_dir = os.path.abspath(os.path.join(WORK_ROOT, study_id))
@@ -89,12 +88,10 @@ def precompute_ldsc_for_study(study_id, entry):
             download_url = GWASLibraryHandler.library_download_url(entry)
             if not download_url:
                 raise RuntimeError(f"No download URL for library entry {entry.get('file_id')}")
-            gwas_file = download_gwas_source(
-                work_dir, storage, gwas_library,
-                source_download_url=download_url,
-                minio_cache_key=GWASLibraryHandler.library_cache_key(entry),
-                gwas_library_id=entry.get("file_id"),
-            )
+            # No MinIO cache key: a batch run over the library would otherwise
+            # copy every raw sumstats file into gwas_cache/ (hundreds of MB each)
+            # when only the small LDSC result is kept. The work dir is removed below.
+            gwas_file = download_gwas_source(work_dir, storage, source_download_url=download_url)
 
         # Same N the API passes when the user doesn't override the sample size.
         n = GWASLibraryHandler.resolve_sample_size_info(entry, None).pipeline_value
