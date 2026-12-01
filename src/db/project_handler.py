@@ -33,7 +33,7 @@ class ProjectHandler(BaseHandler):
         except Exception as e:
             logger.warning(f"Could not create thread indexes (may already exist): {e}")
     
-    def create_project(self, user_id, name, gwas_file_id, phenotype,population, ref_genome, analysis_parameters=None, user_email=None, thread_id=None):
+    def create_project(self, user_id, name, gwas_file_id, phenotype,population, ref_genome, analysis_parameters=None, user_email=None, thread_id=None, file_grant_id=None):
         """Create a new project"""
         project_data = {
             'user_id': user_id,
@@ -49,6 +49,8 @@ class ProjectHandler(BaseHandler):
             "user_email": user_email,
             "thread_id": thread_id,
         }
+        if file_grant_id:  # grant on a file service file; the worker downloads with it
+            project_data["file_grant_id"] = file_grant_id
         result = self.projects_collection.insert_one(project_data)
         return str(result.inserted_id)
 
@@ -80,6 +82,16 @@ class ProjectHandler(BaseHandler):
             project['id'] = str(project['_id'])
             del project['_id']
         return projects
+
+    def get_source_file_id(self, user_id, gwas_file_id):
+        """File service id (f_...) of the file a project was started from, or None."""
+        if not gwas_file_id or not ObjectId.is_valid(str(gwas_file_id)):
+            return None
+        file_meta = self.file_metadata_collection.find_one(
+            {'_id': ObjectId(gwas_file_id), 'user_id': user_id},
+            {'external_file_id': 1},
+        )
+        return (file_meta or {}).get('external_file_id')
 
     def delete_project(self, user_id, project_id):
         """Delete a single project and all associated data"""
