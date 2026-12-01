@@ -357,6 +357,12 @@ def get_project_with_full_data(projects_handler, analysis_handler, hypotheses_ha
             "hypotheses": project_hypotheses
         }
         
+        source_file_id = projects_handler.get_source_file_id(
+            query_user_id, project.get("gwas_file_id")
+        )
+        if source_file_id:
+            response["source_file_id"] = source_file_id
+
         if ldsc_data:
             response["ldsc"] = ldsc_data
 

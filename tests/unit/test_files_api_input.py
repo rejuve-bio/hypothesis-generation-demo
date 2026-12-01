@@ -261,3 +261,81 @@ def test_preview_does_not_ask_file_service_for_other_ids(enabled, monkeypatch):
         ))
     assert exc.value.status_code == 404
     read.assert_not_called()
+
+
+def test_source_file_id_comes_from_the_file_record():
+    from src.db.project_handler import ProjectHandler
+
+    handler = ProjectHandler.__new__(ProjectHandler)
+    handler.file_metadata_collection = MagicMock()
+    handler.file_metadata_collection.find_one.return_value = {"external_file_id": FILE_ID}
+    doc_id = str(ObjectId())
+
+    assert handler.get_source_file_id("user-1", doc_id) == FILE_ID
+    query = handler.file_metadata_collection.find_one.call_args.args[0]
+    assert query == {"_id": ObjectId(doc_id), "user_id": "user-1"}
+
+    handler.file_metadata_collection.find_one.return_value = {"filename": "library.tsv"}
+    assert handler.get_source_file_id("user-1", doc_id) is None
+    assert handler.get_source_file_id("user-1", None) is None
+
+
+@pytest.mark.parametrize("source_file_id", [FILE_ID, None])
+def test_project_detail_returns_source_file_id(source_file_id):
+    projects = MagicMock()
+    projects.get_projects.return_value = {"id": "p-1", "name": "p", "gwas_file_id": "doc-1"}
+    projects.load_analysis_state.return_value = {"status": "Completed"}
+    projects.get_source_file_id.return_value = source_file_id
+    analysis = MagicMock()
+    analysis.get_credible_sets_for_project.return_value = []
+    hypotheses = MagicMock()
+    hypotheses.get_hypotheses.return_value = []
+
+    body, status = project_tasks.get_project_with_full_data(
+        projects, analysis, hypotheses, MagicMock(), "user-1", "p-1"
+    )
+    assert status == 200
+    projects.get_source_file_id.assert_called_once_with("user-1", "doc-1")
+    if source_file_id:
+        assert body["source_file_id"] == source_file_id
+    else:
+        assert "source_file_id" not in body
+
+
+def test_project_list_returns_source_file_id_only_for_file_service_files(monkeypatch):
+    app = FastAPI()
+    app.include_router(project_routes.router)
+    projects = MagicMock()
+    projects.get_projects.return_value = [
+        {"id": "p-1", "name": "from file service", "gwas_file_id": "doc-1"},
+        {"id": "p-2", "name": "from library", "gwas_file_id": "doc-2"},
+    ]
+    projects.load_analysis_state.return_value = {"status": "Completed"}
+    files = MagicMock()
+    files.get_file_metadata.side_effect = lambda user, doc: {
+        "download_url": None,
+        "record_count": 1,
+        **({"external_file_id": FILE_ID} if doc == "doc-1" else {}),
+    }
+    analysis = MagicMock()
+    analysis.get_credible_sets_for_project.return_value = []
+    hypotheses = MagicMock()
+    hypotheses.get_hypotheses.return_value = []
+    app.dependency_overrides.update({
+        get_current_user_id: lambda: "user-1",
+        deps.get_project_handler: lambda: projects,
+        deps.get_file_handler: lambda: files,
+        deps.get_analysis_handler: lambda: analysis,
+        deps.get_hypothesis_handler: lambda: hypotheses,
+        deps.get_enrichment_handler: lambda: MagicMock(),
+        deps.get_gene_expression_handler: lambda: MagicMock(),
+        deps.get_demo_template_handler: lambda: MagicMock(),
+    })
+    monkeypatch.setattr(project_routes, "apply_demo_flags_to_owned_project", lambda p, **k: p)
+    monkeypatch.setattr(project_routes, "build_demo_template_summaries", lambda **k: [])
+
+    resp = TestClient(app).get("/projects")
+    assert resp.status_code == 200, resp.text
+    by_id = {p["id"]: p for p in resp.json()["projects"]}
+    assert by_id["p-1"]["source_file_id"] == FILE_ID
+    assert "source_file_id" not in by_id["p-2"]

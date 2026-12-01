@@ -132,6 +132,8 @@ async def get_projects(
         file_metadata = files.get_file_metadata(current_user_id, project["gwas_file_id"])
         enhanced["gwas_file"] = file_metadata["download_url"]
         enhanced["gwas_records_count"] = file_metadata["record_count"]
+        if file_metadata.get("external_file_id"):
+            enhanced["source_file_id"] = file_metadata["external_file_id"]
 
         try:
             analysis_state = projects.load_analysis_state(current_user_id, project["id"])

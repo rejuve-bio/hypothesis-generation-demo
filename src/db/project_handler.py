@@ -83,6 +83,16 @@ class ProjectHandler(BaseHandler):
             del project['_id']
         return projects
 
+    def get_source_file_id(self, user_id, gwas_file_id):
+        """File service id (f_...) of the file a project was started from, or None."""
+        if not gwas_file_id or not ObjectId.is_valid(str(gwas_file_id)):
+            return None
+        file_meta = self.file_metadata_collection.find_one(
+            {'_id': ObjectId(gwas_file_id), 'user_id': user_id},
+            {'external_file_id': 1},
+        )
+        return (file_meta or {}).get('external_file_id')
+
     def delete_project(self, user_id, project_id):
         """Delete a single project and all associated data"""
         try:
