@@ -1,5 +1,6 @@
 import os
 import shutil
+import tempfile
 
 from loguru import logger
 from prefect import flow, task
@@ -73,8 +74,9 @@ def precompute_ldsc_for_study(study_id, entry):
     storage = deps["storage"]
     config = Config.from_env()
     fingerprint = reference_fingerprint(config)
-    work_dir = os.path.abspath(os.path.join(WORK_ROOT, study_id))
-    os.makedirs(work_dir, exist_ok=True)
+    # Unique per run, so two runs of the same study can't delete each other's files.
+    os.makedirs(WORK_ROOT, exist_ok=True)
+    work_dir = tempfile.mkdtemp(prefix=f"{study_id}_", dir=os.path.abspath(WORK_ROOT))
 
     try:
         minio_path = entry.get("minio_path")
