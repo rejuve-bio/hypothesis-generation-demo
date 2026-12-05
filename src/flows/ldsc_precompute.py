@@ -18,7 +18,6 @@ from src.tasks.gene_expression import run_ldsc_analysis, setup_ldsc_environment
 from src.tasks.project import download_gwas_source
 from src.utils import get_deps
 
-LIBRARY_PAGE_SIZE = 500
 WORK_ROOT = os.path.join("data", "temp", "ldsc_precompute")
 
 
@@ -38,23 +37,20 @@ def list_ldsc_precompute_targets(study_ids=None, force=False):
     targets = {}
     ot = CredibleSetsHandler()
     try:
-        skip = 0
-        while True:
-            page = gwas_library.get_all_gwas_entries(limit=LIBRARY_PAGE_SIZE, skip=skip)
-            if not page:
-                break
-            skip += len(page)
-            for entry in page:
-                study_id = GWASLibraryHandler.resolve_opentargets_study_id(entry)
-                if not study_id or study_id in targets:
-                    continue
-                if wanted is not None and study_id not in wanted:
-                    continue
-                if not ot.study_has_credible_sets(study_id):
-                    continue
-                if not force and has_precomputed(storage, study_id, fingerprint):
-                    continue
-                targets[study_id] = entry
+        # One pass in file_id order. get_all_gwas_entries pages by download_count,
+        # which changes while the flow runs, so skip/limit paging can miss entries.
+        entries = gwas_library.collection.find({}, {"_id": 0}).sort("file_id", 1)
+        for entry in entries:
+            study_id = GWASLibraryHandler.resolve_opentargets_study_id(entry)
+            if not study_id or study_id in targets:
+                continue
+            if wanted is not None and study_id not in wanted:
+                continue
+            if not ot.study_has_credible_sets(study_id):
+                continue
+            if not force and has_precomputed(storage, study_id, fingerprint):
+                continue
+            targets[study_id] = entry
     finally:
         ot.close()
 
