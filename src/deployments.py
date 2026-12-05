@@ -8,6 +8,7 @@ from src.flows import (
     analysis_pipeline_flow,
     child_enrichment_batch_flow,
     hypothesis_flow,
+    ldsc_precompute_flow,
 )
 from src.config import Config
 from dotenv import load_dotenv
@@ -84,7 +85,17 @@ def setup_deployments(config):
         job_variables=job_vars,
     )
 
-    return [enrich_deploy, analysis_deploy, child_batch_deploy, hypothesis_deploy]
+    # 5. Cell-type LDSC precompute for OpenTargets studies (manual trigger)
+    ldsc_precompute_deploy = ldsc_precompute_flow.to_deployment(
+        name="ldsc-precompute-deployment",
+        work_pool_name="analysis-pool",
+        tags=["ldsc_precompute", "production"],
+        description="Precompute cell-type LDSC for GWAS library studies with OpenTargets credible sets",
+        version="1.0.0",
+        job_variables=job_vars,
+    )
+
+    return [enrich_deploy, analysis_deploy, child_batch_deploy, hypothesis_deploy, ldsc_precompute_deploy]
 
 def main():
     """Main deployment service entry point"""
