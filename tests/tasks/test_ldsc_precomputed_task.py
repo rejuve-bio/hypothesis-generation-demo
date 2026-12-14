@@ -107,3 +107,23 @@ def test_task_runs_ldsc_without_study_id(ldsc_task, results_file):
 
     ldsc_task.run_ldsc.assert_called_once()
     assert result["ldsc_source"] == "computed"
+
+
+def test_task_runs_ldsc_when_precomputed_result_is_unusable(ldsc_task, tmp_path):
+    broken = tmp_path / "broken.txt"
+    broken.write_text("")
+    pre.publish_precomputed(ldsc_task.storage, "FINNGEN_R12_X", 1000, "fp", str(broken))
+
+    result = ldsc_task.run(opentargets_study_id="FINNGEN_R12_X", sample_size=1000)
+
+    ldsc_task.run_ldsc.assert_called_once()
+    assert result["ldsc_source"] == "computed"
+    saved = ldsc_task.db.save_ldsc_results.call_args.args[1]
+    assert [r["Name"] for r in saved] == ["T_cell"]
+
+
+def test_task_reports_ldsc_time(ldsc_task):
+    result = ldsc_task.run()
+
+    assert isinstance(result["ldsc_seconds"], float)
+    assert result["ldsc_seconds"] >= 0
