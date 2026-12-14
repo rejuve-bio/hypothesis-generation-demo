@@ -1043,6 +1043,7 @@ def run_combined_ldsc_tissue_analysis(munged_file, output_dir, project_id, user_
         gene_expression.update_gene_expression_run_status(analysis_run_id, 'running')
         
         output_prefix = f"{output_dir}/ldsc_project_analysis"
+        ldsc_started = time.monotonic()
 
         ldsc_source = "computed"
         if opentargets_study_id and storage:
@@ -1089,6 +1090,9 @@ def run_combined_ldsc_tissue_analysis(munged_file, output_dir, project_id, user_
                 output_dir, "ldsc_project_analysis", 10
             )
 
+        ldsc_seconds = round(time.monotonic() - ldsc_started, 1)
+        logger.info(f"[PIPELINE] LDSC results ready in {ldsc_seconds}s ({ldsc_source})")
+
         if storage and user_id and project_id:
             for suffix in (".cell_type_results.txt", "_ranked.csv"):
                 path = f"{output_prefix}{suffix}"
@@ -1133,6 +1137,7 @@ def run_combined_ldsc_tissue_analysis(munged_file, output_dir, project_id, user_
             "success": True,
             "analysis_run_id": analysis_run_id,
             "ldsc_source": ldsc_source,
+            "ldsc_seconds": ldsc_seconds,
             "tissues_analyzed": len(mapped_ldsc_results_data),
             "significant_tissues": significant_count,
             "top_tissues": mapped_ldsc_results_data[:10]
