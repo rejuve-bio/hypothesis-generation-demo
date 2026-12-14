@@ -1057,6 +1057,20 @@ def run_combined_ldsc_tissue_analysis(munged_file, output_dir, project_id, user_
             ):
                 ldsc_source = "precomputed"
 
+        if ldsc_source == "precomputed":
+            logger.info(f"[PIPELINE] Using precomputed LDSC results for {opentargets_study_id}")
+            try:
+                top_tissues, ldsc_results_data = process_ldsc_results(
+                    output_dir, "ldsc_project_analysis", 10
+                )
+            except Exception as e:
+                # A stored result that can't be read must never fail the pipeline.
+                logger.warning(
+                    f"[PIPELINE] Precomputed LDSC results for {opentargets_study_id} "
+                    f"are unusable ({e}); running LDSC live"
+                )
+                ldsc_source = "computed"
+
         if ldsc_source == "computed":
             # Step 1: Setup LDSC environment
             logger.info("[PIPELINE] Setting up LDSC environment...")
@@ -1068,14 +1082,12 @@ def run_combined_ldsc_tissue_analysis(munged_file, output_dir, project_id, user_
 
             if not ldsc_success:
                 raise RuntimeError("LDSC analysis failed")
-        else:
-            logger.info(f"[PIPELINE] Using precomputed LDSC results for {opentargets_study_id}")
 
-        # Step 3: Process LDSC results
-        logger.info("[PIPELINE] Processing LDSC results...")
-        top_tissues, ldsc_results_data = process_ldsc_results(
-            output_dir, "ldsc_project_analysis", 10
-        )
+            # Step 3: Process LDSC results
+            logger.info("[PIPELINE] Processing LDSC results...")
+            top_tissues, ldsc_results_data = process_ldsc_results(
+                output_dir, "ldsc_project_analysis", 10
+            )
 
         if storage and user_id and project_id:
             for suffix in (".cell_type_results.txt", "_ranked.csv"):
